@@ -10,6 +10,11 @@ import { SiteHeader } from "@/components/home/site-header"
 import { SiteFooter } from "@/components/shared/footer"
 import { Button } from "@/components/ui/button"
 import { CartVariantPicker } from "@/components/cart/cart-variant-picker"
+import { CouponForm } from "@/components/cart/coupon-form"
+import { PriceBreakdown } from "@/components/cart/price-summary"
+import { PriceLine } from "@/components/shared/price"
+import { formatPrice } from "@/lib/price"
+import { useCartQuote } from "@/lib/useCartQuote"
 import { productApi } from "@/redux/fetchers/product/productApi"
 import {
   incrementQuantity,
@@ -70,6 +75,16 @@ export default function CartPage() {
   const items: CartItem[] = useSelector((state: RootState) => (state as any).cart?.product ?? [])
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const totalAmount: number = useSelector((state: RootState) => (state as any).cart?.totalAmount ?? 0)
+
+  // Amounts come from the server; the stored cart price only fills the first moment.
+  const { quote, args, couponCode, isStale, isError } = useCartQuote()
+  const quoteLine = (item: CartItem) =>
+    quote?.items.find(
+      (line) =>
+        line.productId === item.id &&
+        (line.sizeId ?? undefined) === item.sizeId &&
+        (line.colorId ?? undefined) === item.colorId
+    )
 
   const syncedLines = useRef<Set<string>>(new Set())
   useEffect(() => {
@@ -181,6 +196,7 @@ export default function CartPage() {
                 const key = lineKey(item)
                 const atCap = item.stock !== undefined && item.quantity >= item.stock
                 const isChecking = checkingId === key
+                const priced = quoteLine(item)
 
                 return (
                   <div key={key} className="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 py-5 sm:flex">
@@ -194,7 +210,23 @@ export default function CartPage() {
                       <Link href={`/product/${item.slug ?? item.id}`}>
                         <p className="text-product-name text-foreground truncate">{item.name}</p>
                       </Link>
-                      <p className="text-price mt-1 text-foreground">${item.price.toFixed(2)}</p>
+                      <p className="text-price mt-1 flex flex-wrap items-center gap-2 text-foreground">
+                        {priced && !priced.error ? (
+                          <>
+                            <PriceLine original={priced.originalUnitPrice} final={priced.unitPrice} />
+                            {priced.productDiscount > 0 && (
+                              <span className="text-discount-label rounded-full bg-primary px-2 py-0.5 text-primary-foreground">
+                                SALE -{formatPrice(priced.productDiscount)}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          formatPrice(item.price)
+                        )}
+                      </p>
+                      {priced?.error && (
+                        <p className="text-breadcrumb mt-1 text-destructive">{priced.error}</p>
+                      )}
 
                       <CartVariantPicker
                         productId={item.id}
@@ -267,7 +299,7 @@ export default function CartPage() {
                     </div>
 
                     <p className="text-price col-start-3 shrink-0 self-center text-right text-foreground sm:mt-1 sm:w-20 sm:self-auto">
-                      ${(item.price * item.quantity).toFixed(2)}
+                      {formatPrice(priced && !priced.error ? priced.lineTotal : item.price * item.quantity)}
                     </p>
 
                   </div>
@@ -289,17 +321,37 @@ export default function CartPage() {
             <aside className="w-full lg:w-80 shrink-0">
               <div className="bg-white border border-border p-6 lg:sticky lg:top-52">
                 <p className="text-order-summary-heading text-foreground mb-5">Order Summary</p>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-filter-option text-muted-foreground">Subtotal</span>
-                  <span className="text-price text-foreground">${totalAmount.toFixed(2)}</span>
+                <div className="mb-5">
+                  <CouponForm quoteArgs={args} appliedCode={couponCode} coupon={quote?.coupon ?? null} />
                 </div>
-                <div className="flex items-center justify-between mb-5">
-                  <span className="text-filter-option text-muted-foreground">Shipping</span>
-                  <span className="text-filter-option text-muted-foreground">Calculated at checkout</span>
-                </div>
-                <div className="flex items-center justify-between border-t border-border pt-4 mb-6">
-                  <span className="text-foreground font-editorial font-semibold" style={{ fontSize: "16px" }}>Total</span>
-                  <span className="text-total-price text-foreground">${totalAmount.toFixed(2)}</span>
+                <div className={`mb-6 transition-opacity ${isStale ? "opacity-60" : ""}`} aria-busy={isStale}>
+                  {quote ? (
+                    <PriceBreakdown
+                      summary={{
+                        ...quote.summary,
+                        // Delivery is chosen at checkout.
+                        total: quote.summary.subtotal - quote.summary.couponDiscount,
+                        shippingDiscount: 0,
+                      }}
+                      couponCode={quote.coupon?.applied ? quote.coupon.code : null}
+                      shippingKnown={false}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-between">
+                      <span className="text-filter-option text-muted-foreground">
+                        {isError ? "Estimated total" : "Calculating…"}
+                      </span>
+                      <span className="text-total-price text-foreground">{formatPrice(totalAmount)}</span>
+                    </div>
+                  )}
+                  {quote?.coupon?.applied && quote.summary.shippingDiscount > 0 && (
+                    <p className="text-breadcrumb mt-2 text-emerald-700">Free shipping applies at checkout.</p>
+                  )}
+                  {isError && (
+                    <p role="alert" className="text-breadcrumb mt-2 text-destructive">
+                      Could not confirm current prices. They are checked again at checkout.
+                    </p>
+                  )}
                 </div>
                 <Button render={<Link href="/checkout" />} className="btn-label w-full h-10">
                   Proceed to Checkout

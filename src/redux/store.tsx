@@ -1,4 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
+import { setupListeners } from "@reduxjs/toolkit/query";
 import {
   FLUSH,
   PAUSE,
@@ -86,6 +87,8 @@ export const store = configureStore({
     }).concat(baseApi.middleware),
 });
 
+setupListeners(store.dispatch);
+
 // ==========================
 // Types
 // ==========================
@@ -97,4 +100,8 @@ export type AppDispatch = typeof store.dispatch;
 // Persistor
 // ==========================
 
-export const persistor = persistStore(store);
+// manualPersist: GlobalProvider starts rehydration after hydration, so the
+// first client render matches the server's.
+export const persistor = persistStore(store, { manualPersist: true } as Parameters<
+  typeof persistStore
+>[1]);

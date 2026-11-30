@@ -1,4 +1,11 @@
-import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import {
+  createApi,
+  fetchBaseQuery,
+  type BaseQueryFn,
+  type FetchArgs,
+  type FetchBaseQueryError,
+} from "@reduxjs/toolkit/query/react";
+import { toast } from "sonner";
 import { tagTypesList } from "../tagTypes";
 import { RootState } from "../store";
 import { API_URL } from "@/lib/api-url";
@@ -19,9 +26,31 @@ const baseQuery = fetchBaseQuery({
   credentials: "include",
 });
 
+// A 401 for a request that carried a token means the session is no longer valid.
+const baseQueryWithSession: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
+  args,
+  api,
+  extraOptions
+) => {
+  const sentToken = (api.getState() as RootState).auth?.token;
+  const result = await baseQuery(args, api, extraOptions);
+
+  if (
+    result.error?.status === 401 &&
+    sentToken &&
+    (api.getState() as RootState).auth?.token === sentToken
+  ) {
+    // Same action the auth slice's logout() creates; importing it here would be circular.
+    api.dispatch({ type: "auth/logout" });
+    toast.error("Your session has expired. Please sign in again.", { id: "session-expired" });
+  }
+
+  return result;
+};
+
 export const baseApi = createApi({
   reducerPath: "baseApi",
-  baseQuery,
+  baseQuery: baseQueryWithSession,
   endpoints: () => ({}),
   tagTypes: tagTypesList,
   // Keep cached responses in memory for 10 minutes after last subscriber

@@ -11,6 +11,7 @@ import { PasswordInput } from "@/components/auth/password-input"
 import { PasswordStrength } from "@/components/auth/password-strength"
 import { useRegisterMutation } from "@/redux/fetchers/auth/authApi"
 import { setUser } from "@/redux/fetchers/auth/authSlice"
+import { baseApi } from "@/redux/api/baseApi"
 import { JwtDecode } from "@/lib/jwtDecoder"
 
 interface FormErrors {
@@ -88,10 +89,11 @@ export default function RegisterPage() {
     setIsLoading(true)
 
     try {
-      const result = await register({ name, email, password: pw, role: "USER" }).unwrap()
+      const result = await register({ name, email, password: pw }).unwrap()
       const token = result.data.access_token
       const user = JwtDecode(token)
       dispatch(setUser({ user, token }))
+      dispatch(baseApi.util.resetApiState())
       router.push("/")
     } catch (err: any) {
       const message =
@@ -198,14 +200,14 @@ export default function RegisterPage() {
           >
             I agree to the{" "}
             <Link
-              href="/terms"
+              href="/terms-and-conditions"
               className="text-foreground underline underline-offset-4 hover:text-primary transition-colors"
             >
               Terms of Service
             </Link>{" "}
             and{" "}
             <Link
-              href="/privacy"
+              href="/privacy-policy"
               className="text-foreground underline underline-offset-4 hover:text-primary transition-colors"
             >
               Privacy Policy

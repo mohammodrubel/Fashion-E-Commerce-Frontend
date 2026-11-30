@@ -31,7 +31,7 @@ export default function TaxReportPage() {
       />
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div className="bg-white rounded-xl border border-border/50 p-5">
           <div className="flex items-center gap-2 mb-3">
             <Receipt className="w-4 h-4" style={{ color: "var(--primary)" }} />

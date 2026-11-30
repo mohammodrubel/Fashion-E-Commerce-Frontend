@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 import { useGetSingleProductQuery } from "@/redux/fetchers/product/productApi"
+import { displayPrice, type Pricing } from "@/lib/price"
 
 interface VariantSize {
   id: string
@@ -20,6 +21,7 @@ interface ProductVariantApi {
   colorId: string
   stock: number
   price: string | number
+  pricing?: Pricing
   isActive: boolean
   size?: VariantSize | null
   color?: VariantColor | null
@@ -86,7 +88,7 @@ export function CartVariantPicker({ productId, currentSizeId, currentColorId, on
       variants.find((v) => v.sizeId === sizeId && v.colorId === nextColorId) ??
       variants.find((v) => v.sizeId === sizeId)
     if (variant) {
-      onChange({ sizeId, colorId: nextColorId, price: Number(variant.price), stock: variant.stock })
+      onChange({ sizeId, colorId: nextColorId, price: displayPrice(variant).final, stock: variant.stock })
     }
   }
 
@@ -94,7 +96,7 @@ export function CartVariantPicker({ productId, currentSizeId, currentColorId, on
     setSelectedColorId(colorId)
     const variant = variants.find((v) => v.sizeId === selectedSizeId && v.colorId === colorId)
     if (variant && selectedSizeId) {
-      onChange({ sizeId: selectedSizeId, colorId, price: Number(variant.price), stock: variant.stock })
+      onChange({ sizeId: selectedSizeId, colorId, price: displayPrice(variant).final, stock: variant.stock })
     }
   }
 

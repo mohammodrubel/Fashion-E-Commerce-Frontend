@@ -553,3 +553,24 @@
     transform: translateY(-64px);
   }
 }
+
+/* Admin pages below the sidebar breakpoint: toolbars and button rows wrap, and
+   flexible or grid children may shrink, so nothing scrolls the page sideways.
+   Wide tables keep their own horizontal scroll. */
+@media (max-width: 1023px) {
+  .admin-content div.flex.items-center,
+  .admin-content div.flex.justify-between {
+    flex-wrap: wrap;
+  }
+
+  .admin-content .grid > *,
+  .admin-content .flex-1 {
+    min-width: 0;
+  }
+
+  .admin-content input,
+  .admin-content select,
+  .admin-content textarea {
+    max-width: 100%;
+  }
+}

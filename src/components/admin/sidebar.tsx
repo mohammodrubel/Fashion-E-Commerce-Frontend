@@ -10,7 +10,7 @@ import {
   RefreshCcw, Truck, UserPlus, UserX, MapPin,
   History, TrendingDown, AlertTriangle, BarChart2, Boxes,
   DollarSign, Download, Store, User, Activity,
-  LogOut, X, Palette, Ruler, Grid3x3, GalleryHorizontal
+  LogOut, X, Palette, Ruler, Grid3x3, GalleryHorizontal, TicketPercent
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Logo } from "@/components/shared/logo"
@@ -207,6 +207,21 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           >
             <GalleryHorizontal className="w-4 h-4 shrink-0" strokeWidth={1.5} />
             <span>Homepage Banner</span>
+          </Link>
+
+          {/* Coupons */}
+          <Link
+            href="/admin/marketing/coupons"
+            className={cn(
+              "font-body flex items-center gap-2.5 px-3 py-2 rounded-lg mb-1 transition-all duration-150",
+              pathname.startsWith("/admin/marketing/coupons")
+                ? "text-primary-foreground bg-primary"
+                : "text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent"
+            )}
+            style={{ fontSize: "13px", fontWeight: 500 }}
+          >
+            <TicketPercent className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+            <span>Coupons</span>
           </Link>
 
           {/* Sections */}

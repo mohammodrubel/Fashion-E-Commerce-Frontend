@@ -2,32 +2,46 @@
 
 import { useState } from "react"
 import { toast } from "sonner"
-import { Truck, Plus, Info } from "lucide-react"
+import { Truck, Plus, Info, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose,
 } from "@/components/ui/dialog"
+import {
+  useCreateShippingMethodMutation,
+  useDeleteShippingMethodMutation,
+  useGetAllShippingMethodsQuery,
+  useUpdateShippingMethodMutation,
+  type ShippingPayload,
+} from "@/redux/fetchers/shipping/shippingApi"
+import { getErrorMessage } from "@/lib/get-error-message"
 
-// No Prisma model — static config. Order.shippingCost stores the cost at time of order placement.
 interface ShippingMethod {
   id: string
   name: string
   zone: string
-  price: number
-  estimatedDays: string
+  price: string
+  estimatedDays: string | null
   isActive: boolean
 }
 
-const initialMethods: ShippingMethod[] = []
+type Draft = { price?: string; estimatedDays?: string }
 
 export default function ShippingPage() {
-  const [methods, setMethods] = useState<ShippingMethod[]>(initialMethods)
-  const [isSaving, setIsSaving] = useState(false)
+  const { data, isLoading, isError } = useGetAllShippingMethodsQuery(undefined, { refetchOnMountOrArgChange: true })
+  const [createMethod, { isLoading: isCreating }] = useCreateShippingMethodMutation()
+  const [updateMethod, { isLoading: isSaving }] = useUpdateShippingMethodMutation()
+  const [deleteMethod] = useDeleteShippingMethodMutation()
+  const methods: ShippingMethod[] = data?.data ?? []
+
+  // Unsaved edits per method.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [newName, setNewName] = useState("")
@@ -35,53 +49,74 @@ export default function ShippingPage() {
   const [newPrice, setNewPrice] = useState("")
   const [newDays, setNewDays] = useState("")
 
-  function toggleActive(id: string) {
-    setMethods((prev) => prev.map((m) => (m.id === id ? { ...m, isActive: !m.isActive } : m)))
+  async function update(id: string, changes: ShippingPayload, success: string) {
+    try {
+      await updateMethod({ id, data: changes }).unwrap()
+      toast.success(success)
+      return true
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Could not save the shipping method."))
+      return false
+    }
   }
 
-  function updatePrice(id: string, val: string) {
-    const num = parseInt(val, 10)
-    if (Number.isNaN(num) || num < 0) return
-    setMethods((prev) => prev.map((m) => (m.id === id ? { ...m, price: num } : m)))
+  const edit = (id: string, change: Draft) =>
+    setDrafts((prev) => ({ ...prev, [id]: { ...prev[id], ...change } }))
+
+  async function handleSave() {
+    const entries = Object.entries(drafts)
+    for (const [, draft] of entries) {
+      if (draft.price !== undefined && !(draft.price.trim() !== "" && Number(draft.price) >= 0)) {
+        toast.error("Enter a valid price.")
+        return
+      }
+    }
+    for (const [id, draft] of entries) {
+      const saved = await update(
+        id,
+        {
+          ...(draft.price !== undefined ? { price: Number(draft.price) } : {}),
+          ...(draft.estimatedDays !== undefined ? { estimatedDays: draft.estimatedDays.trim() || null } : {}),
+        },
+        "Shipping configuration saved"
+      )
+      if (!saved) return
+      setDrafts((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+    }
   }
 
-  function updateDays(id: string, val: string) {
-    setMethods((prev) => prev.map((m) => (m.id === id ? { ...m, estimatedDays: val } : m)))
-  }
-
-  function handleDelete(id: string) {
+  async function handleDelete(id: string) {
     if (!confirm("Remove this shipping method?")) return
-    setMethods((prev) => prev.filter((m) => m.id !== id))
-    toast.success("Shipping method removed")
+    try {
+      await deleteMethod(id).unwrap()
+      toast.success("Shipping method removed")
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Could not remove the shipping method."))
+    }
   }
 
-  function handleAddMethod() {
-    if (!newName.trim() || !newZone.trim() || !newPrice) {
-      toast.error("Name, zone and price are required")
+  async function handleAddMethod() {
+    if (newName.trim().length < 2 || newZone.trim().length < 2 || newPrice === "" || !(Number(newPrice) >= 0)) {
+      toast.error("Name, zone and a valid price are required")
       return
     }
-    setMethods((prev) => [
-      ...prev,
-      {
-        id: `sh-${Date.now()}`,
+    try {
+      await createMethod({
         name: newName.trim(),
         zone: newZone.trim(),
-        price: Number(newPrice) || 0,
-        estimatedDays: newDays.trim() || "—",
-        isActive: true,
-      },
-    ])
-    toast.success("Shipping method added")
-    setNewName(""); setNewZone(""); setNewPrice(""); setNewDays("")
-    setDialogOpen(false)
-  }
-
-  function handleSave() {
-    setIsSaving(true)
-    setTimeout(() => {
-      setIsSaving(false)
-      toast.success("Shipping configuration saved")
-    }, 500)
+        price: Number(newPrice),
+        estimatedDays: newDays.trim() || null,
+      }).unwrap()
+      toast.success("Shipping method added")
+      setNewName(""); setNewZone(""); setNewPrice(""); setNewDays("")
+      setDialogOpen(false)
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Could not add the shipping method."))
+    }
   }
 
   return (
@@ -123,7 +158,10 @@ export default function ShippingPage() {
             </div>
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-              <Button onClick={handleAddMethod}>Add Method</Button>
+              <Button onClick={handleAddMethod} disabled={isCreating}>
+                {isCreating && <Loader2 className="size-4 animate-spin" />}
+                Add Method
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -132,8 +170,8 @@ export default function ShippingPage() {
       <div className="flex items-start gap-2.5 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-700">
         <Info className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
         <p>
-          <strong>Note:</strong> <code className="font-mono text-xs">Order.shippingCost</code> stores the shipping cost at
-          time of order. Changes here apply to new orders only.
+          Customers choose an active method at checkout; the first one is preselected. Changes apply to new
+          orders only. Checkout is blocked while no method is active.
         </p>
       </div>
 
@@ -156,6 +194,18 @@ export default function ShippingPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {isLoading && (
+                  <TableRow>
+                    <TableCell colSpan={6}><Skeleton className="h-4 w-full" /></TableCell>
+                  </TableRow>
+                )}
+                {!isLoading && methods.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                      {isError ? "Could not load shipping methods." : "No shipping methods yet. Add one to accept orders."}
+                    </TableCell>
+                  </TableRow>
+                )}
                 {methods.map((m) => (
                   <TableRow key={m.id}>
                     <TableCell>
@@ -171,18 +221,31 @@ export default function ShippingPage() {
                         <Input
                           type="number"
                           min="0"
-                          value={m.price}
-                          onChange={(e) => updatePrice(m.id, e.target.value)}
-                          className="w-20 text-center"
+                          aria-label={`Price for ${m.name}`}
+                          value={drafts[m.id]?.price ?? String(Number(m.price))}
+                          onChange={(e) => edit(m.id, { price: e.target.value })}
+                          className="w-24 text-center"
                         />
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Input value={m.estimatedDays} onChange={(e) => updateDays(m.id, e.target.value)} className="w-28" />
+                      <Input
+                        aria-label={`Delivery estimate for ${m.name}`}
+                        value={drafts[m.id]?.estimatedDays ?? m.estimatedDays ?? ""}
+                        onChange={(e) => edit(m.id, { estimatedDays: e.target.value })}
+                        className="w-28"
+                      />
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <Switch checked={m.isActive} onCheckedChange={() => toggleActive(m.id)} />
+                        <Switch
+                          checked={m.isActive}
+                          disabled={isSaving}
+                          onCheckedChange={(checked) =>
+                            update(m.id, { isActive: checked }, checked ? "Method activated" : "Method deactivated")
+                          }
+                          aria-label={`Activate ${m.name}`}
+                        />
                         <span className={m.isActive ? "text-xs font-medium text-emerald-600" : "text-xs font-medium text-muted-foreground"}>
                           {m.isActive ? "Active" : "Inactive"}
                         </span>
@@ -198,12 +261,12 @@ export default function ShippingPage() {
               </TableBody>
             </Table>
           </div>
+          <div className="mt-4 flex justify-end">
+            <Button onClick={handleSave} disabled={isSaving || Object.keys(drafts).length === 0}>
+              {isSaving ? "Saving…" : "Save Shipping Config"}
+            </Button>
+          </div>
         </CardContent>
-        <CardFooter className="justify-end border-t bg-transparent">
-          <Button onClick={handleSave} disabled={isSaving}>
-            {isSaving ? "Saving…" : "Save Shipping Config"}
-          </Button>
-        </CardFooter>
       </Card>
     </div>
   )

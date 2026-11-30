@@ -51,7 +51,7 @@ export default function ConversionPage() {
                   className="mx-auto flex items-center justify-between px-6 py-4 rounded-xl text-white"
                   style={{
                     width: step.width,
-                    minWidth: "280px",
+                    minWidth: "min(280px, 100%)",
                     backgroundColor: step.color,
                     transition: "width 0.3s ease",
                   }}
@@ -75,7 +75,7 @@ export default function ConversionPage() {
       </div>
 
       {/* Conversion Rates */}
-      <div className="grid grid-cols-5 gap-3 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
         {conversionStats.map(s => (
           <div key={s.label} className="bg-white rounded-xl border border-border/50 p-4 text-center">
             <p className="text-muted-foreground mb-1" style={{ fontSize: "11px" }}>{s.label}</p>

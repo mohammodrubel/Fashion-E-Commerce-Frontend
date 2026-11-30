@@ -14,6 +14,7 @@ const meta: Record<string, AdminPageMeta> = {
   "/admin/products/colors": { title: "Colors", description: "Manage available product colors." },
   "/admin/products/variants": { title: "Product Variants", description: "Manage size and color variants." },
   "/admin/products/published": { title: "Active Products", description: "Products currently visible in the store." },
+  "/admin/marketing/coupons": { title: "Coupons", description: "Create and manage discount coupons." },
   "/admin/orders": { title: "Orders", description: "Track, process and fulfil customer orders." },
   "/admin/orders/new": { title: "Create New Order", description: "Manually create an order for a customer." },
   "/admin/orders/pending": { title: "Pending Orders", description: "Orders awaiting confirmation." },

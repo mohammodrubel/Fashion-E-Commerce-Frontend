@@ -36,7 +36,7 @@ export default function MarketingReportPage() {
       />
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         {[
           { label: "Total Ad Spend", value: "$0", sub: "0 campaigns", color: "var(--primary)" },
           { label: "Total Revenue", value: "$0", sub: "From campaigns", color: "#059669" },

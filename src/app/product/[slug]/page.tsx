@@ -14,8 +14,9 @@ import { Button } from "@/components/ui/button"
 import { ProductSlider } from "@/components/home/product-slider"
 import { useGetSingleProductQuery, useGetAllProductsQuery } from "@/redux/fetchers/product/productApi"
 import { useGetAllSizesQuery } from "@/redux/fetchers/size/sizeApi"
-import { addToCart, setQuantity as setCartQuantity } from "@/redux/fetchers/cart/cartSlice"
+import { addToCart } from "@/redux/fetchers/cart/cartSlice"
 import { addToWishlist } from "@/redux/fetchers/wishlist/wishlist"
+import { displayPrice, formatPrice, type Pricing } from "@/lib/price"
 import type { RootState } from "@/redux/store"
 import type { ProductCardData } from "@/components/shop/product-card"
 
@@ -39,6 +40,8 @@ interface Variant {
   isActive: boolean
   size: Size
   color: Color
+  price: string | number
+  pricing?: Pricing
 }
 
 interface Product {
@@ -47,8 +50,10 @@ interface Product {
   slug: string
   description: string | null
   sku: string | null
+  stockQuantity: number
   regularPrice: string | number
   salePrice: string | number | null
+  pricing?: Pricing
   categoryId: string
   category: { id: string; name: string; slug: string } | null
   images: { url: string }[]
@@ -147,15 +152,30 @@ export default function ProductDetailsPage() {
     )
   }
 
-  const regular = Number(product.regularPrice)
-  const sale = product.salePrice != null ? Number(product.salePrice) : null
-  const hasDiscount = sale !== null && sale < regular
-  const discountPct = hasDiscount ? Math.round(((regular - sale!) / regular) * 100) : 0
-  const effectivePrice = hasDiscount ? (sale as number) : regular
+  // The price of the chosen variant; before a size is picked, the first variant
+  // in the chosen colour (the product itself when it has no variants).
+  const inColor = product.variants.filter((v) => v.isActive && v.colorId === effectiveColorId)
+  const pricedVariant = selectedVariant ?? inColor.find((v) => v.stock > 0) ?? inColor[0]
+  const price = displayPrice(pricedVariant?.pricing ? pricedVariant : product)
   const image = product.images?.[activeImage]?.url ?? product.images?.[0]?.url
 
   function handleAddToCart() {
     if (!product) return
+    // Products without variants are bought directly.
+    if (product.variants.length === 0) {
+      dispatch(
+        addToCart({
+          id: product.id,
+          name: product.name,
+          slug: product.slug,
+          image,
+          price: price.final,
+          stock: product.stockQuantity,
+          quantity: qty,
+        })
+      )
+      return
+    }
     if (colors.length > 0 && !effectiveColorId) {
       toast.error("Please select a color first.")
       return
@@ -175,23 +195,13 @@ export default function ProductDetailsPage() {
         name: product.name,
         slug: product.slug,
         image,
-        price: effectivePrice,
+        price: price.final,
         sizeId: selectedVariant.sizeId,
         colorId: selectedVariant.colorId,
         stock: selectedVariant.stock,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any)
+        quantity: qty,
+      })
     )
-    if (qty > 1) {
-      dispatch(
-        setCartQuantity({
-          id: product.id,
-          sizeId: selectedVariant.sizeId,
-          colorId: selectedVariant.colorId,
-          quantity: qty,
-        })
-      )
-    }
   }
 
   function handleWishlistToggle() {
@@ -245,9 +255,9 @@ export default function ProductDetailsPage() {
             ) : (
               <div className="flex h-full w-full items-center justify-center text-muted-foreground text-sm">No image</div>
             )}
-            {hasDiscount && (
+            {price.badge && (
               <span className="text-discount-label absolute left-3 top-3 rounded-full bg-primary px-2.5 py-1 text-primary-foreground">
-                -{discountPct}%
+                {price.badge}
               </span>
             )}
           </div>
@@ -277,11 +287,18 @@ export default function ProductDetailsPage() {
           )}
           <h1 className="text-pdp-name text-foreground mt-2">{product.name}</h1>
 
-          <div className="flex items-center gap-3 mt-4">
-            {hasDiscount && (
-              <span className="text-pdp-price-original text-muted-foreground">${regular.toFixed(2)}</span>
+          <div className="flex flex-wrap items-center gap-3 mt-4">
+            {price.hasDiscount && (
+              <span className="text-pdp-price-original text-muted-foreground line-through">
+                {formatPrice(price.original)}
+              </span>
             )}
-            <span className="text-pdp-price text-foreground">${effectivePrice.toFixed(2)}</span>
+            <span className="text-pdp-price text-foreground">{formatPrice(price.final)}</span>
+            {price.badge && (
+              <span className="text-discount-label rounded-full bg-primary px-2.5 py-1 text-primary-foreground">
+                {price.badge}
+              </span>
+            )}
           </div>
 
           <div className="h-px bg-border/60 my-7" />
@@ -320,7 +337,7 @@ export default function ProductDetailsPage() {
           )}
 
           {/* Size */}
-          <div className="mb-7">
+          <div className={cn("mb-7", product.variants.length === 0 && "hidden")}>
             <p className="form-label-text text-foreground uppercase mb-3" style={{ letterSpacing: "0.08em" }}>
               Size
             </p>
@@ -338,7 +355,11 @@ export default function ProductDetailsPage() {
                     key={size.id}
                     type="button"
                     disabled={!selectable}
-                    onClick={() => selectable && setSelectedSizeId(size.id)}
+                    onClick={() => {
+                      if (!selectable) return
+                      setSelectedSizeId(size.id)
+                      setQty((q) => Math.min(q, variant!.stock))
+                    }}
                     title={
                       !existsForProduct
                         ? "Not available for this product"
@@ -411,7 +432,14 @@ export default function ProductDetailsPage() {
               <span className="w-10 text-center font-body text-sm">{qty}</span>
               <button
                 type="button"
-                onClick={() => setQty((q) => (selectedVariant ? Math.min(selectedVariant.stock, q + 1) : q + 1))}
+                onClick={() =>
+                  setQty((q) => {
+                    const max =
+                      selectedVariant?.stock ??
+                      (product.variants.length === 0 ? product.stockQuantity : undefined)
+                    return max === undefined ? q + 1 : Math.min(Math.max(max, 1), q + 1)
+                  })
+                }
                 className="w-10 h-full flex items-center justify-center text-foreground/70 hover:text-foreground transition-colors"
                 aria-label="Increase quantity"
               >
