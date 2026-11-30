@@ -12,7 +12,7 @@ const quickLinks = [
   { label: "View My Orders",    icon: ShoppingBag, href: "/account/orders",    desc: "Browse your order history" },
   { label: "Edit Profile",      icon: MapPin,      href: "/account/profile",   desc: "Update your details" },
   { label: "My Wishlist",       icon: Heart,        href: "/account/wishlist", desc: "Review your saved items" },
-  { label: "Shop New Arrivals", icon: Sparkles,    href: "/new-in",            desc: "Explore the latest styles" },
+  { label: "Shop New Arrivals", icon: Sparkles,    href: "/shop?newArrivals=1", desc: "Explore the latest styles" },
 ]
 
 function formatDate(date: string) {
@@ -62,7 +62,7 @@ export default function AccountDashboard() {
           ✦
         </div>
         <Link
-          href="/new-in"
+          href="/shop?newArrivals=1"
           className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-foreground/15 hover:bg-primary-foreground/25 text-primary-foreground transition-colors shrink-0 border border-primary-foreground/20"
           style={{ fontSize: "12px", fontWeight: 500 }}
         >

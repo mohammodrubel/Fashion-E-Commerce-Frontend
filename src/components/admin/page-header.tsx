@@ -15,8 +15,8 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, breadcrumbs, actions }: PageHeaderProps) {
   return (
-    <div className="flex items-start justify-between gap-4 mb-6">
-      <div>
+    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-6">
+      <div className="min-w-0">
         {breadcrumbs && breadcrumbs.length > 0 && (
           <div className="flex items-center gap-1.5 mb-1.5">
             {breadcrumbs.map((crumb, i) => (
@@ -51,7 +51,7 @@ export function PageHeader({ title, description, breadcrumbs, actions }: PageHea
           </p>
         )}
       </div>
-      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
     </div>
   )
 }

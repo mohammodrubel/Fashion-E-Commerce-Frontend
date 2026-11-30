@@ -11,6 +11,7 @@ import { FormInput } from "@/components/auth/form-input"
 import { PasswordInput } from "@/components/auth/password-input"
 import { useLoginMutation, useGoogleLoginMutation } from "@/redux/fetchers/auth/authApi"
 import { setUser } from "@/redux/fetchers/auth/authSlice"
+import { baseApi } from "@/redux/api/baseApi"
 import { JwtDecode } from "@/lib/jwtDecoder"
 
 interface FormErrors {
@@ -51,6 +52,7 @@ export default function LoginPage() {
         const token = result.data.access_token
         const user = JwtDecode(token)
         dispatch(setUser({ user, token }))
+        dispatch(baseApi.util.resetApiState())
         router.push(user.role === "ADMIN" ? "/admin" : "/")
       } catch {
         setErrors({ server: "Google sign-in failed. Please try again." })
@@ -87,6 +89,7 @@ export default function LoginPage() {
       const token = result.data.access_token
       const user = JwtDecode(token)
       dispatch(setUser({ user, token }))
+      dispatch(baseApi.util.resetApiState())
       router.push(user.role === "ADMIN" ? "/admin" : "/")
     } catch (err: any) {
       const message =

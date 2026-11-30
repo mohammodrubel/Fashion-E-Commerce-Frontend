@@ -58,33 +58,18 @@ export default function VariantsPage() {
   const [fProductId, setFProductId] = useState("")
   const [fSizeId, setFSizeId] = useState("")
   const [fColorId, setFColorId] = useState("")
-  const [fSku, setFSku] = useState("")
-  const [fSkuEdited, setFSkuEdited] = useState(false)
   const [fPrice, setFPrice] = useState("")
   const [fStock, setFStock] = useState("")
   const [fIsActive, setFIsActive] = useState(true)
 
-  function autoSku(productId: string, sizeId: string, colorId: string) {
-    const p = products.find((x: any) => x.id === productId)
-    const s = sizes.find((x: any) => x.id === sizeId)
-    const c = colors.find((x: any) => x.id === colorId)
-    if (!p || !s || !c) return ""
-    const pCode = String(p.name).split(" ").map((w: string) => w[0]).join("").toUpperCase().slice(0, 6)
-    return `${pCode}-${s.name.toUpperCase()}-${c.name.slice(0, 3).toUpperCase()}`
-  }
-
-  function updateSku(productId: string, sizeId: string, colorId: string) {
-    if (!fSkuEdited) setFSku(autoSku(productId, sizeId, colorId))
-  }
-
   function resetForm() {
-    setFProductId(""); setFSizeId(""); setFColorId(""); setFSku("")
-    setFSkuEdited(false); setFPrice(""); setFStock(""); setFIsActive(true)
+    setFProductId(""); setFSizeId(""); setFColorId("")
+    setFPrice(""); setFStock(""); setFIsActive(true)
   }
 
   async function handleAddVariant() {
-    if (!fProductId || !fSizeId || !fColorId || !fSku.trim() || !fPrice) {
-      toast.error("Product, size, color, SKU and price are required")
+    if (!fProductId || !fSizeId || !fColorId || !(Number(fPrice) > 0)) {
+      toast.error("Product, size, color and a price above 0 are required")
       return
     }
     const formData = new FormData()
@@ -94,7 +79,6 @@ export default function VariantsPage() {
         {
           sizeId: fSizeId,
           colorId: fColorId,
-          sku: fSku.trim(),
           price: Number(fPrice),
           stock: Number(fStock || 0),
           isActive: fIsActive,
@@ -120,9 +104,7 @@ export default function VariantsPage() {
           id: row.id,
           sizeId: row.sizeId,
           colorId: row.colorId,
-          sku: row.sku,
           price: Number(row.price),
-          stock: row.stock,
           isActive: !row.isActive,
         },
       ]),
@@ -265,7 +247,7 @@ export default function VariantsPage() {
               <div className="relative">
                 <select
                   value={fProductId}
-                  onChange={(e) => { setFProductId(e.target.value); updateSku(e.target.value, fSizeId, fColorId) }}
+                  onChange={(e) => setFProductId(e.target.value)}
                   className={INPUT_CLASS + " appearance-none pr-9"}
                   style={{ fontSize: "13px" }}
                 >
@@ -281,7 +263,7 @@ export default function VariantsPage() {
               <div className="relative">
                 <select
                   value={fSizeId}
-                  onChange={(e) => { setFSizeId(e.target.value); updateSku(fProductId, e.target.value, fColorId) }}
+                  onChange={(e) => setFSizeId(e.target.value)}
                   className={INPUT_CLASS + " appearance-none pr-9"}
                   style={{ fontSize: "13px" }}
                 >
@@ -297,7 +279,7 @@ export default function VariantsPage() {
               <div className="relative">
                 <select
                   value={fColorId}
-                  onChange={(e) => { setFColorId(e.target.value); updateSku(fProductId, fSizeId, e.target.value) }}
+                  onChange={(e) => setFColorId(e.target.value)}
                   className={INPUT_CLASS + " appearance-none pr-9"}
                   style={{ fontSize: "13px" }}
                 >
@@ -306,18 +288,6 @@ export default function VariantsPage() {
                 </select>
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" strokeWidth={1.5} />
               </div>
-            </div>
-
-            <div>
-              <label className={LABEL_CLASS} style={{ fontSize: "12px" }}>SKU <span className="text-red-500">*</span></label>
-              <input
-                type="text"
-                value={fSku}
-                onChange={(e) => { setFSkuEdited(true); setFSku(e.target.value) }}
-                placeholder="PRODUCT-SIZE-COLOR"
-                className={INPUT_CLASS + " font-mono"}
-                style={{ fontSize: "13px" }}
-              />
             </div>
 
             <div>
@@ -375,7 +345,7 @@ export default function VariantsPage() {
           <div className="flex items-start gap-2.5 p-3.5 rounded-lg mt-4" style={{ backgroundColor: "#EFF6FF", border: "1px solid #BFDBFE" }}>
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-500" strokeWidth={1.5} />
             <p style={{ fontSize: "12px", color: "#1D4ED8" }}>
-              Each variant requires a unique SKU. Price and stock are tracked individually per size/color combination.
+              SKUs are generated automatically. Price and stock are tracked individually per size/color combination.
             </p>
           </div>
         </div>

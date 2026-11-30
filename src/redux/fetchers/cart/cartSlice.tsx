@@ -1,4 +1,5 @@
 import { Product } from "@/lib/type";
+import { addedQuantity, cartTotal } from "@/lib/cart";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { toast } from "sonner";
 
@@ -9,12 +10,15 @@ interface CartState {
   product: CartLine[];
   totalQuantity: number;
   totalAmount: number;
+  // Optional: carts persisted before coupons existed do not have it.
+  couponCode?: string | null;
 }
 
 const initialState: CartState = {
   product: [],
   totalQuantity: 0,
   totalAmount: 0,
+  couponCode: null,
 };
 
 
@@ -23,42 +27,53 @@ const isSameLine = (item: any, id: string, sizeId?: string, colorId?: string) =>
   (item.sizeId ?? null) === (sizeId ?? null) &&
   (item.colorId ?? null) === (colorId ?? null);
 
+const recalculate = (state: CartState) => {
+  state.totalAmount = cartTotal(state.product);
+};
+
 const cartSlice = createSlice({
   name: "cart",
   initialState,
   reducers: {
-    addToCart: (state, action: PayloadAction<Product>) => {
+    addToCart: (state, action: PayloadAction<Product & { quantity?: number }>) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const payload = action.payload as any;
+      const wanted = Math.max(Math.floor(action.payload.quantity ?? 1), 1);
       const existingLine = state.product.find((item) =>
         isSameLine(item, payload.id, payload.sizeId, payload.colorId)
       );
       const stock = payload.stock as number | undefined;
 
       if (existingLine) {
-        if (stock !== undefined && existingLine.quantity + 1 > stock) {
+        const { quantity, capped } = addedQuantity(existingLine.quantity, wanted, stock);
+        if (quantity === existingLine.quantity) {
           toast.error("Maximum available stock reached.");
           return;
         }
 
-        existingLine.quantity += 1;
+        const added = quantity - existingLine.quantity;
+        existingLine.quantity = quantity;
+        existingLine.price = action.payload.price;
 
-        state.totalQuantity += 1;
-        state.totalAmount += existingLine.price;
+        state.totalQuantity += added;
+        recalculate(state);
 
-        toast.info("Quantity increased in cart ");
+        if (capped) toast.warning(`Only ${stock} in stock — quantity adjusted`);
+        else toast.info("Quantity increased in cart ");
       } else {
         if (stock !== undefined && stock < 1) {
           toast.error("Out of stock");
           return;
         }
 
-        state.product.push({ ...action.payload, quantity: 1 });
+        const { quantity, capped } = addedQuantity(0, wanted, stock);
+        state.product.push({ ...action.payload, quantity });
 
-        state.totalQuantity += 1;
-        state.totalAmount += action.payload.price;
+        state.totalQuantity += quantity;
+        recalculate(state);
 
-        toast.success("Product added to cart ");
+        if (capped) toast.warning(`Only ${stock} in stock — quantity adjusted`);
+        else toast.success("Product added to cart ");
       }
     },
 
@@ -259,6 +274,22 @@ const cartSlice = createSlice({
       }
     },
 
+    applyCoupon: (state, action: PayloadAction<string>) => {
+      state.couponCode = action.payload;
+    },
+
+    removeCoupon: (state) => {
+      state.couponCode = null;
+    },
+
+    // Silent reset once the cart has become an order.
+    clearCartAfterOrder: (state) => {
+      state.product = [];
+      state.totalAmount = 0;
+      state.totalQuantity = 0;
+      state.couponCode = null;
+    },
+
     removeCart: (state) => {
       if (state.product.length === 0) {
         toast.warning("Cart is already empty ");
@@ -268,6 +299,7 @@ const cartSlice = createSlice({
       state.product = [];
       state.totalAmount = 0;
       state.totalQuantity = 0;
+      state.couponCode = null;
 
       toast.success("Cart cleared ");
     },
@@ -283,6 +315,9 @@ export const {
   changeVariant,
   removeItem,
   removeCart,
+  applyCoupon,
+  removeCoupon,
+  clearCartAfterOrder,
 } = cartSlice.actions;
 
 export default cartSlice.reducer;

@@ -203,7 +203,7 @@ function ShopPageContent() {
     }),
     ...(filters.stock ? [{ label: filters.stock === "IN_STOCK" ? "In Stock" : "Out of Stock", onRemove: () => updateParams({ stock: null }) }] : []),
     ...(filters.minPrice || filters.maxPrice
-      ? [{ label: `$${filters.minPrice || priceBounds.min} – $${filters.maxPrice || priceBounds.max}`, onRemove: () => updateParams({ minPrice: null, maxPrice: null }) }]
+      ? [{ label: `৳${filters.minPrice || priceBounds.min} – ৳${filters.maxPrice || priceBounds.max}`, onRemove: () => updateParams({ minPrice: null, maxPrice: null }) }]
       : []),
     ...(filters.featured ? [{ label: "Featured", onRemove: () => updateParams({ featured: null }) }] : []),
     ...(filters.onSale ? [{ label: "On Sale", onRemove: () => updateParams({ sale: null }) }] : []),

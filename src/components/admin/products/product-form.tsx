@@ -18,6 +18,9 @@ import {
   useUpdateProductMutation,
   useGetSingleProductQuery,
 } from "@/redux/fetchers/product/productApi"
+import { toLocalInput, fromLocalInput } from "@/lib/coupon-form"
+import { EMPTY_DISCOUNT, validateDiscount, previewDiscount, type DiscountForm } from "@/lib/discount"
+import { DiscountFields } from "@/components/admin/products/discount-fields"
 
 const INPUT = "w-full px-3 py-2.5 rounded-lg border border-border/60 bg-white text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
 const LABEL = "block font-medium text-foreground mb-1.5"
@@ -80,9 +83,11 @@ export function ProductForm({ productId }: { productId?: string }) {
   const [categoryId, setCategoryId] = useState("")
   const [sku, setSku] = useState("")
   const [regularPrice, setRegularPrice] = useState("")
-  const [salePrice, setSalePrice] = useState("")
+  const [discount, setDiscount] = useState<DiscountForm>(EMPTY_DISCOUNT)
   const [costPrice, setCostPrice] = useState("")
   const [stockQuantity, setStockQuantity] = useState("0")
+  // Stock as loaded. Only values the admin changed are sent back.
+  const [loadedStock, setLoadedStock] = useState<Record<string, string>>({})
   const [tagsInput, setTagsInput] = useState("")
   const [status, setStatus] = useState<Status>("DRAFT")
   const [isFeatured, setIsFeatured] = useState(false)
@@ -108,9 +113,21 @@ export function ProductForm({ productId }: { productId?: string }) {
     setCategoryId(p.categoryId ?? "")
     setSku(p.sku ?? "")
     setRegularPrice(p.regularPrice != null ? String(p.regularPrice) : "")
-    setSalePrice(p.salePrice != null ? String(p.salePrice) : "")
+    setDiscount({
+      enabled: Boolean(p.discountEnabled),
+      type: p.discountType ?? "PERCENTAGE",
+      value: p.discountValue != null ? String(Number(p.discountValue)) : "",
+      startsAt: toLocalInput(p.discountStartsAt),
+      endsAt: toLocalInput(p.discountEndsAt),
+    })
     setCostPrice(p.costPrice != null ? String(p.costPrice) : "")
     setStockQuantity(p.stockQuantity != null ? String(p.stockQuantity) : "0")
+    setLoadedStock({
+      product: p.stockQuantity != null ? String(p.stockQuantity) : "0",
+      ...Object.fromEntries(
+        (p.variants ?? []).map((v: { id: string; stock: number }) => [v.id, String(v.stock)]),
+      ),
+    })
     setTagsInput((p.tags ?? []).join(", "))
     setStatus(p.status ?? "DRAFT")
     setIsFeatured(Boolean(p.isFeatured))
@@ -187,14 +204,21 @@ export function ProductForm({ productId }: { productId?: string }) {
       return
     }
 
-    const validVariants = variants
-      .filter((v) => v.sizeId && v.colorId && v.price)
+    const completeVariants = variants.filter((v) => v.sizeId && v.colorId && v.price)
+    const activePrices = completeVariants.filter((v) => v.isActive).map((v) => Number(v.price))
+    const discountError = validateDiscount(discount, activePrices.length ? activePrices : [price])
+    if (discountError) {
+      toast.error(discountError)
+      return
+    }
+
+    const validVariants = completeVariants
       .map((v) => ({
         ...(v.id ? { id: v.id } : {}),
         sizeId: v.sizeId,
         colorId: v.colorId,
         price: Number(v.price),
-        stock: Number(v.stock || 0),
+        ...(v.id && loadedStock[v.id] === v.stock ? {} : { stock: Number(v.stock || 0) }),
         isActive: v.isActive,
       }))
 
@@ -205,9 +229,18 @@ export function ProductForm({ productId }: { productId?: string }) {
     formData.append("categoryId", categoryId)
     if (sku.trim()) formData.append("sku", sku.trim())
     formData.append("regularPrice", regularPrice)
-    if (salePrice) formData.append("salePrice", salePrice)
+    formData.append("discountEnabled", String(discount.enabled))
+    // A disabled discount keeps its stored settings for next time.
+    if (discount.enabled) {
+      formData.append("discountType", discount.type)
+      formData.append("discountValue", discount.value)
+      formData.append("discountStartsAt", fromLocalInput(discount.startsAt))
+      formData.append("discountEndsAt", fromLocalInput(discount.endsAt))
+    }
     if (costPrice) formData.append("costPrice", costPrice)
-    formData.append("stockQuantity", stockQuantity || "0")
+    if (!isEdit || stockQuantity !== loadedStock.product) {
+      formData.append("stockQuantity", stockQuantity || "0")
+    }
     if (tagsInput.trim()) formData.append("tags", tagsInput.trim())
     formData.append("status", submitStatus ?? status)
     formData.append("isFeatured", String(isFeatured))
@@ -387,7 +420,7 @@ export function ProductForm({ productId }: { productId?: string }) {
             <h2 className="font-semibold text-foreground mb-4 pb-3" style={{ fontSize: "14px", borderBottom: "1px solid var(--accent)" }}>
               Pricing & Stock
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
               <div>
                 <label className={LABEL} style={{ fontSize: "12px" }}>
                   Regular Price <span className="text-red-500">*</span>
@@ -396,17 +429,6 @@ export function ProductForm({ productId }: { productId?: string }) {
                   type="number" min="0" step="0.01"
                   value={regularPrice}
                   onChange={(e) => setRegularPrice(e.target.value)}
-                  placeholder="0.00"
-                  className={INPUT}
-                  style={{ fontSize: "13px" }}
-                />
-              </div>
-              <div>
-                <label className={LABEL} style={{ fontSize: "12px" }}>Sale Price</label>
-                <input
-                  type="number" min="0" step="0.01"
-                  value={salePrice}
-                  onChange={(e) => setSalePrice(e.target.value)}
                   placeholder="0.00"
                   className={INPUT}
                   style={{ fontSize: "13px" }}
@@ -436,6 +458,12 @@ export function ProductForm({ productId }: { productId?: string }) {
               </div>
             </div>
           </div>
+
+          <DiscountFields
+            value={discount}
+            onChange={setDiscount}
+            preview={previewDiscount(discount, Number(regularPrice))}
+          />
 
           {/* Variants */}
           <div className="bg-white rounded-xl border border-border/50 p-5">

@@ -15,6 +15,7 @@ export const tagTypes = {
   siteSetting: "site-setting",
   seo: "seo",
   discount: "discount",
+  shipping: "shipping",
 };
 
 export const tagTypesList = [
@@ -34,4 +35,5 @@ export const tagTypesList = [
   tagTypes.siteSetting,
   tagTypes.seo,
   tagTypes.discount,
+  tagTypes.shipping,
 ];

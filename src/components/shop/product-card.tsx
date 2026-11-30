@@ -9,6 +9,8 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { addToCart } from "@/redux/fetchers/cart/cartSlice"
 import { addToWishlist } from "@/redux/fetchers/wishlist/wishlist"
+import { displayPrice, formatPrice, type Pricing } from "@/lib/price"
+import { isInStock } from "@/lib/cart"
 import type { RootState } from "@/redux/store"
 
 export interface ProductCardSize {
@@ -23,6 +25,8 @@ export interface ProductCardVariant {
   isActive: boolean
   stock: number
   size?: ProductCardSize | null
+  price?: string | number
+  pricing?: Pricing
 }
 
 export interface ProductCardData {
@@ -31,6 +35,9 @@ export interface ProductCardData {
   slug: string
   regularPrice: string | number
   salePrice?: string | number | null
+  pricing?: Pricing
+  priceVaries?: boolean
+  availableStock?: number
   stockQuantity: number
   images?: { url: string }[]
   variants?: ProductCardVariant[]
@@ -49,12 +56,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   )
 
   const image = product.images?.[0]?.url
-  const regular = Number(product.regularPrice)
-  const sale = product.salePrice != null ? Number(product.salePrice) : null
-  const hasDiscount = sale !== null && sale < regular
-  const discountPct = hasDiscount ? Math.round(((regular - sale!) / regular) * 100) : 0
-  const inStock = product.stockQuantity > 0
-  const effectivePrice = hasDiscount ? (sale as number) : regular
+  const inStock = isInStock(product)
 
   const sizes = Array.from(
     new Map(
@@ -67,8 +69,14 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   // Exact variant for a size — always the first active variant so the cart
   // tracks one precise variantId/stock, never a sum across colors.
   function variantForSize(sizeId: string): ProductCardVariant | undefined {
-    return (product.variants ?? []).find((v) => v.isActive && v.sizeId === sizeId)
+    const ofSize = (product.variants ?? []).filter((v) => v.isActive && v.sizeId === sizeId)
+    // Prefer a colour that can actually be bought.
+    return ofSize.find((v) => v.stock > 0) ?? ofSize[0]
   }
+
+  // Prices follow the chosen size; before that, the product's own price.
+  const selected = selectedSizeId ? variantForSize(selectedSizeId) : undefined
+  const price = displayPrice(selected?.pricing ? selected : product)
 
   function handleAddToCart(e: React.MouseEvent) {
     e.preventDefault()
@@ -91,7 +99,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
         name: product.name,
         slug: product.slug,
         image,
-        price: effectivePrice,
+        price: variant?.pricing ? displayPrice(variant).final : price.final,
         sizeId: selectedSizeId ?? undefined,
         colorId: variant?.colorId,
         stock,
@@ -137,9 +145,9 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           )}
         </Link>
 
-        {hasDiscount && (
+        {price.badge && inStock && (
           <span className="text-discount-label pointer-events-none absolute left-2 top-2 rounded-full bg-primary px-2 py-1 text-primary-foreground">
-            -{discountPct}%
+            {price.badge}
           </span>
         )}
         {!inStock && (
@@ -202,15 +210,18 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             style={{ transitionTimingFunction: EASE }}
           >
             <span
-              className={cn("flex items-center", hasDiscount ? "w-[180px] justify-between" : "gap-1.5")}
+              className={cn("flex items-center", price.hasDiscount ? "w-[200px] justify-between" : "gap-1.5")}
               style={{ fontSize: "16px" }}
             >
-              {hasDiscount && (
+              {price.hasDiscount && (
                 <span className="text-muted-foreground line-through group-hover:text-primary-foreground/60" style={{ fontSize: "13px" }}>
-                  ${regular.toFixed(2)}
+                  {formatPrice(price.original)}
                 </span>
               )}
-              <span>${effectivePrice.toFixed(2)}</span>
+              <span>
+                {!selected && product.priceVaries ? "From " : ""}
+                {formatPrice(price.final)}
+              </span>
             </span>
             {sizes.length > 0 && (
               <span className="flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1.5 group-hover:hidden">

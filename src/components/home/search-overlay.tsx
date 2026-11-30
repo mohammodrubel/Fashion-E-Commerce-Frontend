@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
+import { PriceLine } from "@/components/shared/price"
+import { displayPrice, type Pricing } from "@/lib/price"
 import { useRouter } from "next/navigation"
 import { Search, X } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -13,6 +15,7 @@ interface SuggestionProduct {
   slug: string
   regularPrice: string | number
   salePrice?: string | number | null
+  pricing?: Pricing
   images?: { url: string }[]
   category?: { name: string } | null
 }
@@ -147,9 +150,7 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
                   </li>
                 ))}
               {suggestions.map((p, i) => {
-                const regular = Number(p.regularPrice)
-                const sale = p.salePrice != null ? Number(p.salePrice) : null
-                const onSale = sale !== null && sale < regular
+                const price = displayPrice(p)
                 const img = p.images?.[0]?.url
                 return (
                   <li
@@ -174,14 +175,7 @@ export function SearchOverlay({ open, onClose }: SearchOverlayProps) {
                         )}
                       </span>
                       <span className="shrink-0 text-sm text-foreground">
-                        {onSale ? (
-                          <>
-                            <span className="mr-2 text-foreground/40 line-through">{regular}</span>
-                            {sale}
-                          </>
-                        ) : (
-                          regular
-                        )}
+                        <PriceLine original={price.original} final={price.final} />
                       </span>
                     </button>
                   </li>
